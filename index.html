@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>过滤泵上的那个数 - 鱼缸生态负载计算</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { 
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  line-height: 1.6; 
+  color: #333; 
+  background: #f5f7fa;
+  padding: 20px;
+  max-width: 800px;
+  margin: 0 auto;
+}
+.header { 
+  background: white; 
+  padding: 24px; 
+  border-radius: 8px; 
+  margin-bottom: 20px;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+.header h1 { font-size: 24px; margin-bottom: 8px; color: #2c5282; }
+.header p { color: #666; font-size: 14px; }
+.section { 
+  background: white; 
+  padding: 20px; 
+  border-radius: 8px; 
+  margin-bottom: 16px;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+.section h2 { font-size: 18px; margin-bottom: 16px; color: #2d3748; border-bottom: 2px solid #e2e8f0; padding-bottom: 8px; }
+.form-group { margin-bottom: 16px; }
+.form-group label { display: block; margin-bottom: 4px; font-weight: 500; font-size: 14px; }
+.form-row { display: flex; gap: 12px; margin-bottom: 12px; }
+.form-row input { flex: 1; }
+input[type="number"], input[type="text"] {
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid #cbd5e0;
+  border-radius: 4px;
+  font-size: 14px;
+}
+input[type="number"]:focus, input[type="text"]:focus {
+  outline: none;
+  border-color: #4299e1;
+  box-shadow: 0 0 0 3px rgba(66, 153, 225, 0.1);
+}
+button {
+  background: #4299e1;
+  color: white;
+  border: none;
+  padding: 10px 16px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+}
+button:hover { background: #3182ce; }
+button:active { transform: translateY(1px); }
+.btn-secondary { background: #718096; }
+.btn-secondary:hover { background: #4a5568; }
+.btn-small { padding: 6px 12px; font-size: 13px; }
+.fish-item {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 8px;
+  background: #f7fafc;
+  border-radius: 4px;
+  margin-bottom: 8px;
+}
+.fish-item input { flex: 1; }
+.fish-item button { padding: 6px 12px; }
+.verdict-card {
+  padding: 20px;
+  border-radius: 8px;
+  margin-bottom: 16px;
+  text-align: center;
+}
+.verdict-ok { background: #c6f6d5; border-left: 4px solid #38a169; }
+.verdict-near_limit { background: #fef5e7; border-left: 4px solid #f59e0b; }
+.verdict-underfiltered { background: #fed7d7; border-left: 4px solid #e53e3e; }
+.verdict-overstocked { background: #fed7d7; border-left: 4px solid #e53e3e; }
+.verdict-card h3 { font-size: 20px; margin-bottom: 8px; }
+.verdict-card p { font-size: 14px; color: #666; }
+.info-card {
+  background: #edf2f7;
+  padding: 16px;
+  border-radius: 6px;
+  margin-bottom: 12px;
+}
+.info-card h4 { font-size: 16px; margin-bottom: 8px; color: #2d3748; }
+.info-card .metric { 
+  display: flex; 
+  justify-content: space-between; 
+  margin-bottom: 6px;
+  font-size: 14px;
+}
+.info-card .metric strong { color: #2d3748; }
+.progress-bar {
+  width: 100%;
+  height: 24px;
+  background: #e2e8f0;
+  border-radius: 12px;
+  overflow: hidden;
+  margin-top: 8px;
+}
+.progress-fill {
+  height: 100%;
+  transition: width 0.3s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: bold;
+  color: white;
+}
+.progress-ok { background: #48bb78; }
+.progress-warning { background: #ed8936; }
+.progress-danger { background: #f56565; }
+.whatif-section {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 12px;
+}
+.whatif-card {
+  background: #f7fafc;
+  padding: 12px;
+  border-radius: 6px;
+  border: 1px solid #e2e8f0;
+}
+.whatif-card h5 { font-size: 14px; margin-bottom: 8px; }
+.whatif-card input { margin-bottom: 8px; }
+.export-buttons {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.hidden { display: none; }
+@media (max-width: 375px) {
+  .whatif-section { grid-template-columns: 1fr; }
+  .form-row { flex-direction: column; }
+}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>过滤泵上的那个数</h1>
+  <p>鱼缸生态负载与过滤容量计算 - 看看"1200 L/h"够不够用</p>
+</div>
+
+<div class="section">
+  <h2>📏 鱼缸尺寸</h2>
+  <div class="form-row">
+    <div class="form-group">
+      <label>长 (cm)</label>
+      <input type="number" id="tank_length" value="60" min="1" step="1">
+    </div>
+    <div class="form-group">
+      <label>宽 (cm)</label>
+      <input type="number" id="tank_width" value="30" min="1" step="1">
+    </div>
+    <div class="form-group">
+      <label>高 (cm)</label>
+      <input type="number" id="tank_height" value="40" min="1" step="1">
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h2>🐠 养的鱼</h2>
+  <div id="fish_list"></div>
+  <button onclick="addFish()" class="btn-secondary btn-small">+ 添加一条鱼</button>
+</div>
+
+<div class="section">
+  <h2>⚙️ 过滤泵</h2>
+  <div class="form-group">
+    <label>流量 (L/h) <span style="color: #718096;">- 就是泵上标的那个数</span></label>
+    <input type="number" id="filter_flow" value="800" min="0" step="1">
+  </div>
+</div>
+
+<div class="section">
+  <button onclick="calculate()" style="width: 100%; padding: 14px;">计算</button>
+</div>
+
+<div id="results" class="hidden">
+  <div id="verdict_card" class="verdict-card"></div>
+  
+  <div class="section">
+    <h2>📊 详细诊断</h2>
+    <div id="detail_cards"></div>
+  </div>
+
+  <div class="section">
+    <h2>💡 建议</h2>
+    <div id="recommendations"></div>
+  </div>
+
+  <div class="section">
+    <h2>🔮 如果...</h2>
+    <div class="whatif-section">
+      <div class="whatif-card">
+        <h5>加一条鱼</h5>
+        <input type="number" id="whatif_fish_length" value="8" min="1" step="1" placeholder="鱼长(cm)">
+        <button onclick="whatIfAddFish()" class="btn-small" style="width: 100%;">看结果</button>
+        <div id="whatif_add_result" style="margin-top: 8px; font-size: 13px;"></div>
+      </div>
+      <div class="whatif-card">
+        <h5>换更大泵</h5>
+        <input type="number" id="whatif_filter_flow" value="1200" min="1" step="1" placeholder="流量(L/h)">
+        <button onclick="whatIfUpgradeFilter()" class="btn-small" style="width: 100%;">看结果</button>
+        <div id="whatif_filter_result" style="margin-top: 8px; font-size: 13px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>💾 导出</h2>
+    <div class="export-buttons">
+      <button onclick="exportCSV()" class="btn-secondary">CSV</button>
+      <button onclick="exportJSON()" class="btn-secondary">JSON</button>
+      <button onclick="exportMarkdown()" class="btn-secondary">Markdown</button>
+      <button onclick="exportPNG()" class="btn-secondary">PNG</button>
+    </div>
+  </div>
+</div>
+
+<script src="core.js"></script>
+<script>
+let currentResult = null;
+
+// 初始化
+function init() {
+  loadState();
+  if (document.querySelectorAll('.fish-item').length === 0) {
+    addFish(8);
+    addFish(8);
+    addFish(8);
+    addFish(8);
+    addFish(8);
+  }
+}
+
+// 添加鱼
+function addFish(length = 8) {
+  const container = document.getElementById('fish_list');
+  const index = container.children.length;
+  const div = document.createElement('div');
+  div.className = 'fish-item';
+  div.innerHTML = `
+    <span style="color: #718096;">鱼 ${index + 1}</span>
+    <input type="number" class="fish_length" value="${length}" min="1" step="0.5" placeholder="体长(cm)">
+    <button onclick="removeFish(this)" class="btn-secondary btn-small">删除</button>
+  `;
+  container.appendChild(div);
+}
+
+// 删除鱼
+function removeFish(btn) {
+  btn.parentElement.remove();
+  // 重新编号
+  document.querySelectorAll('.fish-item').forEach((item, i) => {
+    item.querySelector('span').textContent = `鱼 ${i + 1}`;
+  });
+}
+
+// 获取输入
+function getInputs() {
+  const fish_list = Array.from(document.querySelectorAll('.fish_length'))
+    .map(input => ({ length_cm: parseFloat(input.value) || 0 }));
+  
+  return {
+    tank_length: parseFloat(document.getElementById('tank_length').value) || 0,
+    tank_width: parseFloat(document.getElementById('tank_width').value) || 0,
+    tank_height: parseFloat(document.getElementById('tank_height').value) || 0,
+    fish_list,
+    filter_flow_rate: parseFloat(document.getElementById('filter_flow').value) || 0
+  };
+}
+
+// 计算
+function calculate() {
+  const inputs = getInputs();
+  currentResult = TankCore.diagnose(inputs);
+  displayResults(currentResult);
+  document.getElementById('results').classList.remove('hidden');
+  saveState();
+}
+
+// 显示结果
+function displayResults(result) {
+  // 判定卡片
+  const verdictCard = document.getElementById('verdict_card');
+  verdictCard.className = `verdict-card verdict-${result.verdict}`;
+  verdictCard.innerHTML = `
+    <h3>${result.verdict_text}</h3>
+    <p>生物负载 ${(result.bioload_rate * 100).toFixed(1)}% | 过滤周转 ${result.turnover.toFixed(1)} 次/小时</p>
+  `;
+
+  // 详细卡片
+  const detailCards = document.getElementById('detail_cards');
+  detailCards.innerHTML = `
+    <div class="info-card">
+      <h4>水体容积</h4>
+      <div class="metric"><span>总容积</span><strong>${result.volume.toFixed(1)} 升</strong></div>
+    </div>
+
+    <div class="info-card">
+      <h4>生物负载</h4>
+      <div class="metric"><span>当前负载</span><strong>${result.bioload.toFixed(1)} cm</strong></div>
+      <div class="metric"><span>容量上限</span><strong>${result.capacity.toFixed(1)} cm</strong></div>
+      <div class="metric"><span>负载率</span><strong>${(result.bioload_rate * 100).toFixed(1)}%</strong></div>
+      <div class="progress-bar">
+        <div class="progress-fill ${result.bioload_rate >= 1 ? 'progress-danger' : result.bioload_rate > 0.8 ? 'progress-warning' : 'progress-ok'}" 
+             style="width: ${Math.min(result.bioload_rate * 100, 100)}%">
+          ${(result.bioload_rate * 100).toFixed(0)}%
+        </div>
+      </div>
+    </div>
+
+    <div class="info-card">
+      <h4>过滤性能</h4>
+      <div class="metric"><span>泵流量</span><strong>${getInputs().filter_flow_rate} L/h</strong></div>
+      <div class="metric"><span>周转率</span><strong>${result.turnover.toFixed(1)} 次/小时</strong></div>
+      <div class="metric"><span>达标状态</span><strong>${result.filter_ok ? '✓ 达标 (≥3)' : '✗ 不足 (<3)'}</strong></div>
+    </div>
+  `;
+
+  // 建议
+  const recommendations = document.getElementById('recommendations');
+  recommendations.innerHTML = `
+    <div class="info-card">
+      <div class="metric"><span>当前养了</span><strong>${result.current_fish_count} 条鱼 (平均 ${result.avg_fish_length.toFixed(1)} cm)</strong></div>
+      <div class="metric"><span>建议最多养</span><strong>${result.max_fish_count} 条 (按此平均长度)</strong></div>
+      <div class="metric"><span>每周换水</span><strong>${result.weekly_change.toFixed(1)} 升 (20%)</strong></div>
+    </div>
+  `;
+}
+
+// 反事实 - 加鱼
+function whatIfAddFish() {
+  if (!currentResult) return;
+  const length = parseFloat(document.getElementById('whatif_fish_length').value) || 8;
+  const inputs = getInputs();
+  const newResult = TankCore.whatIfAddFish(inputs, length);
+  
+  const resultDiv = document.getElementById('whatif_add_result');
+  resultDiv.innerHTML = `
+    <div style="color: ${newResult.bioload_rate >= 1 ? '#e53e3e' : newResult.bioload_rate > 0.8 ? '#d97706' : '#38a169'};">
+      负载率: ${(currentResult.bioload_rate * 100).toFixed(1)}% → <strong>${(newResult.bioload_rate * 100).toFixed(1)}%</strong><br>
+      判定: ${newResult.verdict_text}
+    </div>
+  `;
+}
+
+// 反事实 - 换泵
+function whatIfUpgradeFilter() {
+  if (!currentResult) return;
+  const flow = parseFloat(document.getElementById('whatif_filter_flow').value) || 1200;
+  const inputs = getInputs();
+  const newResult = TankCore.whatIfUpgradeFilter(inputs, flow);
+  
+  const resultDiv = document.getElementById('whatif_filter_result');
+  resultDiv.innerHTML = `
+    <div style="color: ${newResult.filter_ok ? '#38a169' : '#e53e3e'};">
+      周转率: ${currentResult.turnover.toFixed(1)} → <strong>${newResult.turnover.toFixed(1)}</strong> 次/小时<br>
+      ${newResult.filter_ok ? '✓ 达标' : '✗ 仍不足'}
+    </div>
+  `;
+}
+
+// 导出CSV
+function exportCSV() {
+  if (!currentResult) return;
+  const inputs = getInputs();
+  let csv = '项目,数值\n';
+  csv += `鱼缸长(cm),${inputs.tank_length}\n`;
+  csv += `鱼缸宽(cm),${inputs.tank_width}\n`;
+  csv += `鱼缸高(cm),${inputs.tank_height}\n`;
+  csv += `水体容积(升),${currentResult.volume.toFixed(2)}\n`;
+  csv += `过滤泵流量(L/h),${inputs.filter_flow_rate}\n`;
+  csv += `过滤周转率(次/小时),${currentResult.turnover.toFixed(2)}\n`;
+  csv += `养鱼数量,${currentResult.current_fish_count}\n`;
+  csv += `生物负载(cm),${currentResult.bioload.toFixed(2)}\n`;
+  csv += `负载率(%),${(currentResult.bioload_rate * 100).toFixed(2)}\n`;
+  csv += `建议最大养鱼数,${currentResult.max_fish_count}\n`;
+  csv += `每周换水量(升),${currentResult.weekly_change.toFixed(2)}\n`;
+  csv += `判定,${currentResult.verdict_text}\n`;
+  
+  download('filter-flow-report.csv', csv);
+}
+
+// 导出JSON
+function exportJSON() {
+  if (!currentResult) return;
+  const data = {
+    inputs: getInputs(),
+    result: currentResult,
+    timestamp: new Date().toISOString()
+  };
+  download('filter-flow-report.json', JSON.stringify(data, null, 2));
+}
+
+// 导出Markdown
+function exportMarkdown() {
+  if (!currentResult) return;
+  const inputs = getInputs();
+  let md = `# 鱼缸生态负载报告\n\n`;
+  md += `## 鱼缸信息\n`;
+  md += `- 尺寸: ${inputs.tank_length} × ${inputs.tank_width} × ${inputs.tank_height} cm\n`;
+  md += `- 容积: **${currentResult.volume.toFixed(1)} 升**\n\n`;
+  md += `## 生物负载\n`;
+  md += `- 养鱼数量: ${currentResult.current_fish_count} 条\n`;
+  md += `- 生物负载: ${currentResult.bioload.toFixed(1)} cm\n`;
+  md += `- 负载率: **${(currentResult.bioload_rate * 100).toFixed(1)}%**\n`;
+  md += `- 容量上限: ${currentResult.capacity.toFixed(1)} cm\n\n`;
+  md += `## 过滤性能\n`;
+  md += `- 泵流量: ${inputs.filter_flow_rate} L/h\n`;
+  md += `- 周转率: **${currentResult.turnover.toFixed(1)} 次/小时**\n`;
+  md += `- 达标状态: ${currentResult.filter_ok ? '✓ 达标' : '✗ 不足'}\n\n`;
+  md += `## 诊断结果\n`;
+  md += `**${currentResult.verdict_text}**\n\n`;
+  md += `## 建议\n`;
+  md += `- 建议最多养: ${currentResult.max_fish_count} 条 (按平均 ${currentResult.avg_fish_length.toFixed(1)} cm 计算)\n`;
+  md += `- 每周换水: ${currentResult.weekly_change.toFixed(1)} 升 (20%)\n`;
+  
+  download('filter-flow-report.md', md);
+}
+
+// 导出PNG
+function exportPNG() {
+  alert('PNG 导出功能需要在实际部署环境中使用 html2canvas 库实现');
+}
+
+// 下载文件
+function download(filename, content) {
+  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// 保存状态
+function saveState() {
+  const inputs = getInputs();
+  localStorage.setItem('filter_flow_state', JSON.stringify(inputs));
+}
+
+// 加载状态
+function loadState() {
+  const saved = localStorage.getItem('filter_flow_state');
+  if (!saved) return;
+  
+  try {
+    const state = JSON.parse(saved);
+    document.getElementById('tank_length').value = state.tank_length;
+    document.getElementById('tank_width').value = state.tank_width;
+    document.getElementById('tank_height').value = state.tank_height;
+    document.getElementById('filter_flow').value = state.filter_flow_rate;
+    
+    document.getElementById('fish_list').innerHTML = '';
+    state.fish_list.forEach(fish => addFish(fish.length_cm));
+  } catch (e) {
+    console.error('Failed to load state:', e);
+  }
+}
+
+init();
+</script>
+
+</body>
+</html>
